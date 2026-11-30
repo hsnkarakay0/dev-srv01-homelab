@@ -1,0 +1,9 @@
+[Unit]
+Description=Testing Notebook Deployment
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+User=REPLACE_USER
+Environment=HOME=/home/REPLACE_USER
+ExecStart=/opt/development/scripts/deploy-testing-notebook.sh
+TimeoutStartSec=120
