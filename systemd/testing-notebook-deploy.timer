@@ -1,0 +1,7 @@
+[Unit]
+Description=Testing Notebook Automatic Deployment
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+[Install]
+WantedBy=timers.target
