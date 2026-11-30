@@ -1,0 +1,31 @@
+#!/bin/bash
+# Audited baseline; review before running. Interruptions can leave monitoring stopped.
+set -Eeuo pipefail
+umask 077
+BASE=/opt/development/backups
+DEST="$BASE/$(date +%Y-%m-%d_%H-%M-%S)"
+mkdir -p "$DEST"
+trap 'echo "BACKUP FAILED: $DEST" >&2' ERR
+docker exec dev-postgres pg_dumpall -U devadmin | gzip > "$DEST/postgresql.sql.gz"
+docker exec dev-redis redis-cli --no-auth-warning -a "$(docker exec dev-redis printenv REDIS_PASSWORD)" --rdb /tmp/dev-backup.rdb
+docker cp dev-redis:/tmp/dev-backup.rdb "$DEST/redis.rdb"
+docker exec dev-redis rm -f /tmp/dev-backup.rdb
+tar -czf "$DEST/development.tar.gz" -C /opt/development projects stacks scripts proxy staging production
+tar -czf "$DEST/system-config.tar.gz" -C / etc/ssh etc/ufw etc/docker etc/fail2ban
+for C in portainer uptime-kuma; do
+    V=$(docker inspect "$C" --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Source}}{{end}}{{end}}')
+    test -d "$V"
+    docker stop "$C" >/dev/null
+    RC=0
+    tar -czf "$DEST/$C.tar.gz" -C "$V" . || RC=$?
+    docker start "$C" >/dev/null
+    test "$RC" -eq 0
+done
+V=$(docker volume inspect netdataconfig --format '{{.Mountpoint}}')
+tar -czf "$DEST/netdata-config.tar.gz" -C "$V" .
+cd "$DEST"
+sha256sum *.gz *.rdb > SHA256SUMS
+sha256sum -c SHA256SUMS
+touch .complete
+find "$BASE" -mindepth 2 -maxdepth 2 -name .complete -mtime +14 -print0 | while IFS= read -r -d '' F; do rm -rf -- "$(dirname "$F")"; done
+echo "BACKUP SUCCESS: $DEST"
