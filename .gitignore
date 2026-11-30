@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+*.rdb
+*.sql
+*.sql.gz
+*.tar.gz
+backups/
+secrets/
+node_modules/
+.deployed-sha
