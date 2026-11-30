@@ -1,0 +1,27 @@
+#!/bin/bash
+set -Eeuo pipefail
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+REPO=REPLACE_OWNER/testing-notebook
+PROJECT=/opt/development/projects/testing-notebook
+PROD=/opt/development/production/testing-notebook
+cd "$PROJECT"
+GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519_testing_deploy -o IdentitiesOnly=yes -o BatchMode=yes" git fetch origin main
+SHA=$(git rev-parse origin/main)
+RESULT=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --commit "$SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion // ""')
+if [ "$RESULT" != success ]; then
+    echo "Deployment skipped: CI not successful"
+    exit 0
+fi
+if [ "$(cat "$PROD/.deployed-sha" 2>/dev/null || true)" = "$SHA" ]; then
+    echo "Already deployed: $SHA"
+    exit 0
+fi
+TMP=$(mktemp "$PROD/.index.XXXXXX")
+trap 'rm -f "$TMP"' EXIT
+git show "$SHA:index.html" > "$TMP"
+test -s "$TMP"
+chmod 644 "$TMP"
+mv -f "$TMP" "$PROD/index.html"
+curl -fsS http://127.0.0.1:8081/ >/dev/null
+echo "$SHA" > "$PROD/.deployed-sha"
+echo "DEPLOYMENT SUCCESS: $SHA"
